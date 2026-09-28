@@ -2,7 +2,7 @@ import { getLatestCpiKey } from './cpi.js';
 import { sortByEmissionDate } from './parse.js';
 import { extractPdfText } from './pdf.js';
 import { extractBillData } from './extract.js';
-import { initializeCharts } from './charts.js';
+import { initializeCharts, destroyCharts } from './charts.js';
 
 window.addEventListener('load', function() {
     initApp();
@@ -21,8 +21,11 @@ function initApp() {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
     let uploadedFiles = [];
+    let processingController = null;
+    let dashboardScrollTimer = null;
     const uploadZone = document.getElementById('uploadZone');
     const fileInput = document.getElementById('fileInput');
+    const selectFilesBtn = document.getElementById('selectFilesBtn');
     const processBtn = document.getElementById('processBtn');
     const statusEl = document.getElementById('status');
     const fileList = document.getElementById('fileList');
@@ -50,7 +53,7 @@ function initApp() {
     }
 
     function addFiles(files) {
-        if (files.length === 0) {
+        if (processingController || files.length === 0) {
             return;
         }
         const pdfFiles = files.filter(file => file.name.toLowerCase().endsWith('.pdf'));
@@ -71,13 +74,14 @@ function initApp() {
     }
 
     function updateFileList() {
+        fileCount.textContent = String(uploadedFiles.length);
         if (uploadedFiles.length === 0) {
+            fileItems.innerHTML = '';
             fileList.classList.remove('visible');
             return;
         }
 
         fileList.classList.add('visible');
-        fileCount.textContent = String(uploadedFiles.length);
 
         fileItems.innerHTML = uploadedFiles.map((file, index) => {
             const statusClass = ['pending', 'processing', 'success', 'error'].includes(file.status)
@@ -90,28 +94,46 @@ function initApp() {
                 <div class="file-item">
                     <span class="name">${fileName}</span>
                     <span class="status ${statusClass}">${statusText}</span>
-                    <span class="remove" data-index="${index}" title="Eliminar">✕</span>
+                    <button type="button" class="remove" data-index="${index}" title="Eliminar" aria-label="Eliminar ${fileName}"${processingController ? ' disabled' : ''}>✕</button>
                 </div>
             `;
         }).join('');
     }
 
     function removeFile(index) {
+        if (processingController) return;
         uploadedFiles = [...uploadedFiles.slice(0, index), ...uploadedFiles.slice(index + 1)];
         updateFileList();
         if (uploadedFiles.length === 0) {
             hideStatus();
         }
+        const nextButton = fileItems.querySelector(`[data-index="${Math.min(index, uploadedFiles.length - 1)}"]`);
+        (nextButton || selectFilesBtn).focus();
+    }
+
+    function setProcessing(processing) {
+        uploadZone.classList.toggle('processing', processing);
+        processBtn.disabled = processing;
+        selectFilesBtn.disabled = processing;
+        fileInput.disabled = processing;
+        updateFileList();
+    }
+
+    function clearDashboard() {
+        clearTimeout(dashboardScrollTimer);
+        destroyCharts();
+        dashboardArea.classList.remove('visible');
+        dashboardArea.innerHTML = '';
     }
 
     function resetApp() {
+        processingController?.abort();
+        processingController = null;
         uploadedFiles = [];
-        updateFileList();
+        setProcessing(false);
         hideStatus();
-        dashboardArea.classList.remove('visible');
-        dashboardArea.innerHTML = '';
-        uploadZone.classList.remove('processing');
-        processBtn.disabled = false;
+        clearDashboard();
+        selectFilesBtn.focus();
     }
 
     fileItems.addEventListener('click', (e) => {
@@ -123,7 +145,7 @@ function initApp() {
         }
     });
 
-    document.getElementById('selectFilesBtn').addEventListener('click', (e) => {
+    selectFilesBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         fileInput.click();
     });
@@ -148,7 +170,7 @@ function initApp() {
 
     uploadZone.addEventListener('dragover', (e) => {
         e.preventDefault();
-        uploadZone.classList.add('dragover');
+        if (!processingController) uploadZone.classList.add('dragover');
     });
 
     uploadZone.addEventListener('dragleave', () => {
@@ -170,13 +192,17 @@ function initApp() {
     processBtn.addEventListener('click', () => processFiles());
 
     async function processFiles() {
+        if (processingController) return;
         if (uploadedFiles.length === 0) {
             showStatus('No hay archivos para procesar.', 'error');
             return;
         }
 
-        uploadZone.classList.add('processing');
-        processBtn.disabled = true;
+        const controller = new AbortController();
+        const batch = [...uploadedFiles];
+        processingController = controller;
+        setProcessing(true);
+        clearDashboard();
         showStatus('Procesando archivos...', 'info');
 
         const billsData = [];
@@ -190,45 +216,56 @@ function initApp() {
             updateFileList();
         }
 
-        for (let i = 0; i < uploadedFiles.length; i++) {
-            const fileObj = uploadedFiles[i];
-            updateFileStatus(i, 'processing', 'Procesando...');
+        try {
+            for (const [index, fileObj] of batch.entries()) {
+                updateFileStatus(index, 'processing', 'Procesando...');
 
-            try {
-                const arrayBuffer = await fileObj.file.arrayBuffer();
-                const text = await extractPdfText(arrayBuffer, pdfjsLib);
-                const billData = extractBillData(text, fileObj.name);
+                try {
+                    const arrayBuffer = await fileObj.file.arrayBuffer();
+                    if (controller.signal.aborted) return;
+                    const text = await extractPdfText(arrayBuffer, pdfjsLib, controller.signal);
+                    if (controller.signal.aborted) return;
+                    const billData = extractBillData(text, fileObj.name);
 
-                if (billData.error) {
-                    updateFileStatus(i, 'error', billData.error);
+                    if (billData.error) {
+                        updateFileStatus(index, 'error', billData.error);
+                        errorCount++;
+                    } else {
+                        billsData.push(billData);
+                        updateFileStatus(index, 'success', '✓ Procesado');
+                        successCount++;
+                    }
+                } catch (err) {
+                    if (controller.signal.aborted) return;
+                    console.error('Error processing PDF:', err);
+                    updateFileStatus(index, 'error', 'Error al leer');
                     errorCount++;
-                } else {
-                    billsData.push(billData);
-                    updateFileStatus(i, 'success', '✓ Procesado');
-                    successCount++;
                 }
-            } catch (err) {
-                console.error('Error processing PDF:', err);
-                updateFileStatus(i, 'error', 'Error al leer');
-                errorCount++;
+            }
+
+            if (billsData.length === 0) {
+                showStatus('No se pudo procesar ninguna factura. Verifica que sean facturas EPE válidas.', 'error');
+                return;
+            }
+
+            const sortedBills = sortByEmissionDate(billsData);
+            renderDashboard(sortedBills);
+
+            showStatus(
+                `✓ ${successCount} facturas procesadas exitosamente${errorCount > 0 ? `, ${errorCount} error(es)` : ''}.`,
+                'success'
+            );
+        } catch (err) {
+            clearDashboard();
+            showStatus('No se pudo generar el dashboard. Por favor, recarga la página e intenta nuevamente.', 'error');
+            console.error('Error generating dashboard:', err);
+        } finally {
+            // A cancelled run must not unlock controls belonging to a newer run.
+            if (processingController === controller) {
+                processingController = null;
+                setProcessing(false);
             }
         }
-
-        uploadZone.classList.remove('processing');
-        processBtn.disabled = false;
-
-        if (billsData.length === 0) {
-            showStatus('No se pudo procesar ninguna factura. Verifica que sean facturas EPE válidas.', 'error');
-            return;
-        }
-
-        showStatus(
-            `✓ ${successCount} facturas procesadas exitosamente${errorCount > 0 ? `, ${errorCount} error(es)` : ''}. Generando dashboard...`,
-            'success'
-        );
-
-        const sortedBills = sortByEmissionDate(billsData);
-        renderDashboard(sortedBills);
     }
 
     function renderDashboard(billsData) {
@@ -261,11 +298,12 @@ function initApp() {
                 <p class="subtitle">Empresa Provincial de la Energía - Santa Fe</p>
                 <p class="note">Generado el ${now.toLocaleDateString('es-AR')}</p>
                 <div class="inflation-toggle">
-                    <input type="checkbox" id="inflationToggle">
+                    <input type="checkbox" id="inflationToggle" aria-describedby="inflationWarning">
                     <label for="inflationToggle" id="inflationLabel">Valores nominales</label>
                     <a href="#" id="inflationInfoLink" class="inflation-info-link" title="¿Qué significa esto?">ⓘ ¿Qué es esto?</a>
                 </div>
                 ${cpiStaleWarning}
+                <p id="inflationWarning" class="cpi-stale-warning" hidden></p>
             </header>
 
             <div class="kpi-grid">
@@ -334,7 +372,7 @@ function initApp() {
 
         initializeCharts(billsData, latestMonthLabel);
 
-        setTimeout(() => {
+        dashboardScrollTimer = setTimeout(() => {
             dashboardArea.scrollIntoView({ behavior: 'smooth' });
         }, 300);
     }

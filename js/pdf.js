@@ -1,33 +1,50 @@
-export async function extractPdfText(arrayBuffer, pdfjsLib) {
-    const uint8 = new Uint8Array(arrayBuffer);
-    const doc = await pdfjsLib.getDocument({ data: uint8 }).promise;
+export async function extractPdfText(arrayBuffer, pdfjsLib, signal) {
+    signal?.throwIfAborted();
+    const loadingTask = pdfjsLib.getDocument({
+        data: new Uint8Array(arrayBuffer),
+        // PDF.js mitigation for CVE-2024-4367; this app only extracts text.
+        isEvalSupported: false,
+    });
+    let cleanupPromise;
+    const destroy = () => cleanupPromise ??= loadingTask.destroy();
+    // The finally block also awaits this promise, including when loading fails.
+    const abort = () => { destroy().catch(() => {}); };
+    signal?.addEventListener('abort', abort, { once: true });
 
-    let fullText = "";
-    for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i);
-        const content = await page.getTextContent();
-        const lines = [];
-        let lastY = null;
+    try {
+        const doc = await loadingTask.promise;
+        let fullText = "";
+        for (let i = 1; i <= doc.numPages; i++) {
+            signal?.throwIfAborted();
+            const page = await doc.getPage(i);
+            const content = await page.getTextContent();
+            signal?.throwIfAborted();
+            const lines = [];
+            let lastY = null;
 
-        for (const item of content.items) {
-            if (item.str) {
-                const y = Math.round(item.transform[5]);
-                if (lastY !== null && Math.abs(y - lastY) > 3) {
-                    lines.push("\n");
+            for (const item of content.items) {
+                if (item.str) {
+                    const y = Math.round(item.transform[5]);
+                    if (lastY !== null && Math.abs(y - lastY) > 3) {
+                        lines.push("\n");
+                    }
+                    lines.push(item.str);
+                    lastY = y;
                 }
-                lines.push(item.str);
-                lastY = y;
             }
+            fullText += lines.join("") + "\n";
         }
-        fullText += lines.join("") + "\n";
-    }
 
-    return fullText;
+        return fullText;
+    } finally {
+        signal?.removeEventListener('abort', abort);
+        await destroy();
+    }
 }
 
 const SKIP_WORDS = [
     "EMPRESA", "ENERGÍA", "ENERGIA", "I.V.A", "RESPONSABLE",
-    "MALABIA", "ROSARIO", "CONSUMIDOR", "FRANCISCO", "SANTA FE",
+    "CONSUMIDOR", "SANTA FE",
     "BOULEVAR", "CODIGO", "LINK PAGOS", "NUMERO", "NÚMERO",
     "FECHA", "CUIT", "PROPIETARIO", "DIRECCIÓN", "DIRECCION",
     "INFORMACION", "INFORMACIÓN", "MEDICION", "MEDICIÓN",

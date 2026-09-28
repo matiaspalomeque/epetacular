@@ -31,7 +31,13 @@ EPEtacular es una herramienta web que te permite analizar tus facturas de luz de
 
 ## Ajuste por inflación
 
-El dashboard incluye un toggle para ver los valores **ajustados por inflación** usando el IPC (Índice de Precios al Consumidor) del INDEC. Esto permite comparar cuánto pagaste realmente en cada período, en pesos de hoy.
+El dashboard incluye un toggle para ver los valores **ajustados por inflación** usando el IPC (Índice de Precios al Consumidor) del INDEC. Esto permite comparar cuánto pagaste realmente en cada período, en pesos del último mes disponible. Si falta el IPC de alguna factura, se informa qué meses faltan y se mantienen los valores nominales.
+
+## Desarrollo
+
+Para ejecutar localmente, serví la carpeta con un servidor estático (por ejemplo, `python3 -m http.server 8000 --bind 127.0.0.1`) y abrí `http://127.0.0.1:8000`.
+
+Al verificar cambios en el navegador, probá generar el dashboard varias veces, limpiar durante el procesamiento, cargar una factura sin importe total, combinar facturas con y sin consumo, alternar el ajuste de IPC y abrir/cerrar la ayuda usando teclado. El botón «Limpiar Todo» cancela el procesamiento; agregar o quitar archivos queda deshabilitado mientras se procesa el lote.
 
 ## Tecnologías
 

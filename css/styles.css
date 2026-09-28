@@ -209,6 +209,9 @@ body {
 }
 
 .file-item .remove {
+    background: none;
+    border: none;
+    font-family: inherit;
     margin-left: 10px;
     color: #dc2626;
     cursor: pointer;
@@ -216,8 +219,13 @@ body {
     padding: 0 8px;
 }
 
-.file-item .remove:hover {
+.file-item .remove:hover:not(:disabled) {
     color: #991b1b;
+}
+
+.file-item .remove:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 #dashboardArea {

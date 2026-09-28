@@ -4,7 +4,6 @@ import { extractClientName } from './pdf.js';
 function extractBasicInfo(text) {
     const clientName = extractClientName(text);
     const emissionMatch = text.match(/FECHA DE EMISION:\s*(\d{2}\/\d{2}\/\d{4})/);
-    if (!clientName) return { error: "No se encontró el nombre del titular" };
     if (!emissionMatch) return { error: "No se encontró la fecha de emisión" };
 
     let periodMatch = text.match(/PERIODO\s*(\d+\/\d+)/);
@@ -96,7 +95,7 @@ function extractTotal(text) {
     let totalMatch = text.match(/TOTAL\s+\$\*+(\d[\d.,]*)/i);
     if (!totalMatch) totalMatch = text.match(/Importe Total.*?\$\*+(\d[\d.,]*)/i);
     if (!totalMatch) totalMatch = text.match(/TOTAL A PAGAR.*?\$([\d.,]+)/i);
-    return totalMatch ? parseCurrency(totalMatch[1]) : 0;
+    return totalMatch ? parseCurrency(totalMatch[1]) : null;
 }
 
 export function extractBillData(text, filename) {
@@ -107,6 +106,9 @@ export function extractBillData(text, filename) {
     const charges = extractCharges(text);
     const taxes = extractTaxes(text);
     const total = extractTotal(text);
+    if (!Number.isFinite(total)) {
+        return { error: "No se pudo leer el importe total de la factura" };
+    }
 
     let consumption = basic.consumptionKwh;
     if (consumption === 0 && tiers.length > 0) {

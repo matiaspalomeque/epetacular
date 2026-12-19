@@ -54,7 +54,8 @@ jobs:
         run: |
           # Pushes made with GITHUB_TOKEN do not trigger branch-based Pages builds.
           builds="repos/$GITHUB_REPOSITORY/pages/builds"
-          published=$(gh api "$builds/latest" --jq 'select(.status == "built") | .commit')
-          if [[ "$published" != "$(git rev-parse HEAD)" ]]; then
+          pages_commit=$(gh api "$builds/latest" --jq \
+            'select(.status == "built" or .status == "building" or .status == "queued") | .commit')
+          if [[ "$pages_commit" != "$(git rev-parse HEAD)" ]]; then
             gh api --method POST "$builds"
           fi

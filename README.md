@@ -33,7 +33,9 @@ EPEtacular es una herramienta web que te permite analizar tus facturas de luz de
 
 El dashboard incluye un toggle para ver los valores **ajustados por inflación** usando el IPC (Índice de Precios al Consumidor) del INDEC. Esto permite comparar cuánto pagaste realmente en cada período, en pesos del último mes disponible. Si falta el IPC de alguna factura, se informa qué meses faltan y se mantienen los valores nominales.
 
-Para actualizar el IPC, ejecutá `npm run update:cpi` o `node scripts/update-cpi.js` con Node.js 24. El script guarda en `js/cpi.js` el nivel general nacional del [CSV oficial del INDEC](https://www.indec.gob.ar/ftp/cuadros/economia/serie_ipc_divisiones.csv) con la precisión publicada. Valida los valores y la continuidad desde enero de 2021.
+El [workflow de IPC](.github/workflows/update-cpi.yml) consulta la serie los martes y viernes a las 07:45 de Argentina. Si cambian los datos, ejecuta las pruebas antes de guardar el nuevo `js/cpi.js` en `main` y solicitar la publicación en GitHub Pages. También se puede ejecutar manualmente desde **Actions → Update CPI**.
+
+Para actualizar el IPC localmente, ejecutá `npm run update:cpi` o `node scripts/update-cpi.js` con Node.js 24. El script guarda en `js/cpi.js` el nivel general nacional del [CSV oficial del INDEC](https://www.indec.gob.ar/ftp/cuadros/economia/serie_ipc_divisiones.csv) con la precisión publicada. Valida los valores y la continuidad desde enero de 2021.
 
 Si el CSV falla, está incompleto o queda atrasado frente al histórico local, el script consulta [datos.gob.ar](https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&limit=1000&sort=asc). El respaldo solo agrega meses nuevos. Cuando vuelve el CSV, el script recupera la precisión del INDEC. Si fallan ambas fuentes, conserva el archivo y termina con error.
 

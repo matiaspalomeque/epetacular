@@ -1,0 +1,11 @@
+{
+  "name": "epetacular",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "update:cpi": "node scripts/update-cpi.js"
+  }
+}

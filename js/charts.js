@@ -362,7 +362,7 @@ export function initializeCharts(billsData, latestMonthLabel) {
 
                 <div class="modal-source">
                     <strong>Fuente de datos:</strong> IPC Nivel General Nacional, INDEC
-                    (<a href="https://datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26" target="_blank" rel="noopener">datos.gob.ar</a>).
+                    (<a href="https://www.indec.gob.ar/ftp/cuadros/economia/serie_ipc_divisiones.csv" target="_blank" rel="noopener">CSV oficial del INDEC</a>).
                     Datos disponibles desde enero 2021 hasta ${latestMonthLabel}.
                 </div>
             </div>

@@ -127,15 +127,16 @@ export function App() {
       }
       if (batch.signal.aborted) return
       const previous = demo ? [] : bills
-      const { bills: next, skipped } = mergeBills(previous, imported)
-      const firstNew = next[previous.length]
+      const { bills: next, skipped, refreshed } = mergeBills(previous, imported)
+      const firstNew = next[previous.length] ?? refreshed[0]
       if (firstNew) {
         update(next, false)
         setSelected(firstNew.account)
         setBatchId(id => id + 1)
         go(classify(next).some(e => e.included && e.bill.account === firstNew.account) ? 'Resumen' : 'Facturas')
       }
-      setNotices([...errors, ...skipped.map(file => 'Factura duplicada omitida · ' + file)])
+      setNotices([...errors, ...refreshed.map(b => 'Lectura actualizada · ' + b.filename),
+        ...skipped.map(file => 'Factura duplicada omitida · ' + file)])
     } finally {
       if (controller.current === batch) {
         controller.current = null
@@ -221,7 +222,8 @@ export function App() {
     {dialog === 'help' && <Modal title="Cómo funciona EPEtacular" close={close}>
       <p>Elegí uno o varios PDF digitales de la Empresa Provincial de la Energía de Santa Fe. Si tenés un escaneo o una factura en papel, podés cargar los datos a mano.</p>
       <h3>Revisá las lecturas</h3>
-      <p>En Facturas podés corregir los datos. Una factura verificada tiene importes y consumos que coinciden entre sí. Esto no certifica la liquidación de la EPE.</p>
+      <p>En Facturas podés corregir los datos. Una factura verificada tiene importes y consumos que coinciden entre sí, incluidas las bonificaciones sobre el básico. Esto no certifica la liquidación de la EPE.</p>
+      <p>Si todos los tramos muestran un mismo ajuste por kWh o porcentual, te avisamos y usamos el precio efectivo de cada tramo. Podés compararlo con la tarifa impresa en Facturas.</p>
       <p>Las facturas con observaciones aportan solo sus datos disponibles. Los guiones indican valores desconocidos. Si falta la fecha o el total, o hay un bimestre en conflicto, la factura queda fuera del análisis.</p>
       <h3>Compará los períodos</h3>
       <p>Elegí un suministro y filtrá por fecha de emisión. En Resumen se compara la última factura del rango con el bimestre anterior o el mismo del año previo. En Costos podés probar otras cantidades de kWh.</p>

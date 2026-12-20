@@ -128,6 +128,36 @@ test('lee PDF sin enviarlo, omite duplicados, separa suministros y recalcula al 
   expect(outbound).toEqual([])
 })
 
+test('verifica bonificaciones y tarifas efectivas sin perder los valores impresos al editar', async ({page}) => {
+  const buffer = Buffer.from(makePdf([
+    'FECHA DE EMISION: 01/02/2026', 'PERIODO 1/2026', 'CANT. DIAS 60',
+    'Consumo Total: (*) 200 kWh', '(*) Consumo facturado según promedio anual',
+    'Cuota de servicio: $100,00', 'Primeros 100 kWh (2,50 $/kWh)\t$200,00',
+    'Segundos 100 kWh (3,50 $/kWh)\t$300,00',
+    'Bonificación por Demanda no Abastecida\t(*******10,00)',
+    'Importe Básico: $590,00', 'IVA 21% $123,90', 'TOTAL $713,90',
+  ].join('\n')))
+  await page.locator('input[type=file]').setInputFiles({name: 'ajuste.pdf', mimeType: 'application/pdf', buffer})
+  await page.getByRole('button', {name:'Facturas', exact:true}).click()
+  await expect(page.locator('.invoices .verified')).toHaveCount(1)
+  await expect(page.locator('.invoices')).toContainText('Consumo estimado por EPE')
+  await page.locator('.invoices summary').click()
+  await expect(page.locator('.invoices details')).toContainText('Impresa $ 2,5/kWh · Efectiva $ 2/kWh')
+  await fits(page)
+  await page.getByRole('button', {name:'Editar ajuste.pdf'}).click()
+  await expect(page.locator('input[name="discountAmount-0"]')).toHaveValue('-10,00')
+  await expect(page.locator('input[name="rate-0"]')).toHaveValue('2,5')
+  await fits(page)
+  await page.getByRole('button', {name:'Guardar factura'}).click()
+  await page.getByRole('button', {name:'Costos', exact:true}).click()
+  await expect(page.locator('.sim-result')).toContainText('713,90')
+  await page.getByRole('spinbutton', {name:'Consumo (kWh)'}).fill('150')
+  await expect(page.locator('.sim-result')).toContainText('532,40')
+  await page.locator('.simulator summary').click()
+  await expect(page.locator('.simulator')).toContainText('Bonificación por Demanda no Abastecida')
+  await fits(page)
+})
+
 test('el historial es opcional, se puede borrar y funciona sin conexión', async ({page, context}) => {
   await page.locator('input[type=file]').setInputFiles(pdf('privado.pdf'))
   await expect(page.locator('.big-money')).toBeVisible()

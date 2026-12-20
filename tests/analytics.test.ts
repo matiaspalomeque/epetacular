@@ -135,6 +135,33 @@ test('rechaza valores fuera de la cobertura, tramos desordenados y facturas sin 
   assert.equal(simulate({ ...bill, total: 99999 }, 50).ok, false)
 })
 
+test('separa bonificaciones en comparaciones, ajusta por IPC y las conserva en el simulador', () => {
+  const credited = { ...bill, discounts: { Bonificación: -1000 }, base: 29000, total: 35090, taxes: { 'IVA 21%': 6090 } }
+  const { rows } = analyze([bill, { ...credited, period: '2025-1' }], cpi, true)
+  assert.equal(rows[1]!.discounts!.Bonificación, -2000)
+  const { parts } = compare(rows, rows[1]!, 'previous')
+  assert.deepEqual(parts.filter(p => p.amount), [
+    { label: 'Bonificaciones', amount: -2000 }, { label: 'Impuestos', amount: -420 },
+  ])
+  const partial = simulate(credited, 120)
+  assert.ok(partial.ok)
+  assert.equal(partial.base, 17000)
+  assert.equal(partial.total, 20570)
+  const same = simulate(credited, 200)
+  assert.ok(same.ok)
+  assert.equal(same.total, credited.total)
+})
+
+test('usa la tarifa efectiva en tramos parciales sin modificar los precios impresos', () => {
+  const tiers = bill.tiers.map(t => ({ ...t, rate: t.rate + 0.2 }))
+  const partial = simulate({ ...bill, tiers }, 120)
+  assert.ok(partial.ok && partial.usesEffectiveRates)
+  assert.deepEqual(partial.tiers.map(t => [t.rate, t.amount]), [[1, 10000], [1.5, 3000]])
+  assert.equal(partial.total, 21780)
+  assert.equal(tiers[1]!.rate, 1.7)
+  assert.equal(simulate({ ...bill, tiers: [tiers[0]!, bill.tiers[1]!] }, 120).ok, false)
+})
+
 test('respeta el último tramo observado y redondea medio centavo al calcular un tramo parcial', () => {
   const sample = {
     ...bill, base: 25050, taxes: { 'IVA 21%': 5261 }, total: 30311,

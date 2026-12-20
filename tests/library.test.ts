@@ -27,6 +27,18 @@ test('el historial no guarda el nombre del archivo original', () => {
   assert.equal(snapshot([invoice])[0]!.filename.includes('.pdf'), false)
   assert.ok(invoice.filename.endsWith('.pdf'))
 })
+test('reimportar el mismo archivo recupera datos nuevos del historial anterior y respeta las ediciones', () => {
+  const [old] = snapshot([invoice])
+  const updated = { ...invoice, estimatedByEpe: true, discounts: { Bonificación: -1400 } }
+  const { bills, skipped, refreshed } = mergeBills([old!], [updated])
+  assert.deepEqual(bills, [updated])
+  assert.deepEqual(refreshed, [updated])
+  assert.deepEqual(skipped, [])
+  assert.deepEqual(mergeBills(bills, [updated]).skipped, [updated.filename])
+  const manual = { ...old!, edited: true }
+  assert.deepEqual(mergeBills([manual], [updated]).bills, [manual])
+  assert.equal(mergeBills([old!], [{ ...updated, id: 'otro' }]).bills.length, 2)
+})
 test('el ejemplo está conciliado y permite comparar y simular', () => {
   assert.ok(classify(example).every(entry => entry.status === 'verified'))
   const { rows } = analyze(example, {})

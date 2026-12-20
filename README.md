@@ -10,16 +10,20 @@ Arrastrá los PDF digitales, elegilos desde tu dispositivo o cargá los datos a 
 
 - **Resumen** compara la última factura del rango con el bimestre anterior o con el mismo bimestre del año previo. La fecha de emisión determina el filtro de fechas y el índice de inflación. El bimestre impreso determina las comparaciones.
 - **Consumo** muestra kWh por bimestre, promedios diarios, estacionalidad y una proyección orientativa a 60 días. El promedio diario divide los kWh por el total de días de las facturas con ambas lecturas. La proyección usa las últimas dos o tres facturas válidas. Se señala una diferencia de al menos 30 % frente a la mediana de tres o más lecturas diarias previas.
-- **Costos** muestra importes, precio final por kWh, tarifas por tramo e impuestos. El simulador toma los precios y el cargo fijo de una factura verificada. Solo estima consumos dentro de los tramos observados y aproxima cada impuesto en proporción al básico. Los resultados están en pesos originales de la factura de referencia.
+- **Costos** muestra importes, precio final por kWh, tarifas efectivas por tramo e impuestos. El simulador toma los precios y el cargo fijo de una factura verificada. Conserva las bonificaciones por su importe original y aproxima cada impuesto en proporción al básico. Solo estima consumos dentro de los tramos observados. Los resultados están en pesos originales de la factura de referencia.
 - **Facturas** permite revisar todas las lecturas, corregir datos o quitar comprobantes. Los cambios recalculan los resultados. Si faltan números de suministro, asigná uno a cada domicilio antes de comparar.
 
-Los gráficos se pueden consultar como tablas. **Exportar** descarga CSV o XLSX para el suministro, rango y ajuste de IPC seleccionados. Excel conserva ceros iniciales en los identificadores al abrir el XLSX.
+Los gráficos se pueden consultar como tablas. **Exportar** descarga CSV o XLSX para el suministro, rango y ajuste de IPC seleccionados. Las tarifas impresas y las efectivas tienen columnas separadas, al igual que cada bonificación. Excel conserva ceros iniciales en los identificadores al abrir el XLSX.
 
 ## Calidad de las lecturas
 
 El lector necesita texto seleccionable. Para un escaneo, usá la carga manual. La verificación concilia el consumo con los tramos y compara los importes facturados con una tolerancia de un centavo. Si el precio por kWh tiene cuatro o más decimales, también contempla el redondeo del último decimal impreso al multiplicarlo por el consumo del tramo. Esto no certifica que la distribuidora haya aplicado la tarifa correcta.
 
-La indicación **Consumo estimado por EPE** identifica cómo obtuvo la distribuidora los kWh facturados. La factura puede quedar **Verificada** si los datos leídos coinciden entre sí. En CSV y Excel, la columna **Consumo estimado por EPE** muestra «Sí» o «No» y queda en blanco si el dato no está disponible.
+La **tarifa efectiva** es el importe facturado en un tramo dividido por sus kWh. Si al menos dos tramos tienen consumo y todos difieren de la tarifa impresa por el mismo importe por kWh o el mismo porcentaje, el lector comprueba que ese ajuste explique cada cargo redondeado a centavos. Si el resto de la factura también cierra, queda verificada con un aviso en **Facturas** y el simulador usa las tarifas efectivas. Una diferencia aislada fuera de tolerancia queda en **Revisar**.
+
+La **Bonificación por Demanda no Abastecida** se resta de la suma del cargo fijo y los tramos para obtener el básico. Podés agregar otras bonificaciones o corregirlas en **Facturas**.
+
+La indicación **Consumo estimado por EPE** incluye el consumo facturado según promedio anual. La factura puede quedar **Verificada** si los datos leídos coinciden entre sí. En CSV y Excel, la columna **Consumo estimado por EPE** muestra «Sí» o «No» y queda en blanco si el dato no está disponible.
 
 | Estado | Tratamiento |
 | --- | --- |
@@ -27,9 +31,9 @@ La indicación **Consumo estimado por EPE** identifica cómo obtuvo la distribui
 | Revisar | Se conservan los datos disponibles y se muestran las diferencias. Un dato faltante se distingue del cero. |
 | Inválida | Sin fecha de emisión o total válido, la factura no participa del análisis. |
 
-Los PDF idénticos se reconocen aunque cambie el nombre. Las copias con los mismos datos se omiten. Si hay comprobantes distintos del mismo suministro y bimestre, ambos quedan fuera hasta resolver el conflicto en **Facturas**.
+Los PDF idénticos se reconocen aunque cambie el nombre. Si tenés facturas guardadas con una versión anterior, volvé a importar el mismo PDF para recuperar bonificaciones o marcas de consumo estimado antes omitidas. Se respetan las ediciones manuales. Las copias con los mismos datos se omiten. Si hay comprobantes distintos del mismo suministro y bimestre, ambos quedan fuera hasta resolver el conflicto en **Facturas**.
 
-El gráfico de variaciones calcula el efecto del cambio de consumo al costo variable medio anterior. El efecto del costo medio se calcula con el consumo actual e incluye el cambio de tramos. Se separan el cargo fijo, los impuestos identificados y la diferencia sin clasificar. Si faltan datos, se muestran solo los componentes que se pueden calcular.
+El gráfico de variaciones calcula el efecto del cambio de consumo al costo variable medio anterior. El efecto del costo medio se calcula con el consumo actual e incluye el cambio de tramos. Se separan el cargo fijo, las bonificaciones, los impuestos identificados y la diferencia sin clasificar. Si faltan datos, se muestran solo los componentes que se pueden calcular.
 
 ## Privacidad e historial
 

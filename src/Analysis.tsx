@@ -3,6 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Calculator, ChevronRight, Info, TrendingU
 import type { Analysis, Row } from './analytics.ts'
 import { compare, simulate } from './analytics.ts'
 import type { Bill } from './model.ts'
+import { effectiveRate } from './model.ts'
 import { Trend, Waterfall, label, palette } from './Charts.tsx'
 import { change, money, num, periodLabel, signed, rate } from './format.ts'
 
@@ -122,9 +123,11 @@ function Simulator({ bills }: { bills: Bill[] }) {
     </div>
     {result.ok ? <>
       <div className="sim-result" aria-live="polite"><Zap/> Total estimado para {num(consumption)} kWh <strong>{money(result.total)}</strong></div>
+      {result.usesEffectiveRates && <p className="notice"><Info/> Usamos tarifas efectivas porque los precios impresos multiplicados por los kWh no coinciden con los importes facturados.</p>}
       <details><summary>Ver cálculo y supuestos</summary>
         <dl className="facts"><div><dt>Cargo fijo</dt><dd>{money(result.fixed)}</dd></div>
           {result.tiers.map(t => <div key={t.name}><dt>{t.name} {t.kwh} kWh × $ {rate(t.rate)}</dt><dd>{money(t.amount)}</dd></div>)}
+          {Object.entries(result.discounts).map(([k,v]) => <div key={'discount-' + k}><dt>{k}</dt><dd>{money(v)}</dd></div>)}
           {Object.entries(result.taxes).map(([k,v]) => <div key={k}><dt>{k}</dt><dd>{money(v)}</dd></div>)}</dl>
         {result.assumptions.map(s => <p key={s}>{s}</p>)}
       </details>
@@ -141,10 +144,11 @@ export function Costs({ analysis, bills }: { analysis: Analysis, bills: Bill[] }
     <div className="grid">
       <Trend title="Total facturado" rows={rows} series={amounts}/>
       <Trend title="Costo final por kWh" rows={rows} series={[{ label: 'Costo por kWh', read: r => r.costPerKwh, color: '#008377' }]}/>
-      <Trend title="Tarifa por tramo ($/kWh)" rows={rows} precision series={tiers.map(name => ({
+      <Trend title="Tarifa efectiva por tramo ($/kWh)" rows={rows} precision series={tiers.map(name => ({
         label: name, read: r => {
           const tier = r.tiers.find(t => t.name === name)
-          return tier ? tier.rate * 100 : null
+          const price = tier && effectiveRate(tier)
+          return price == null ? null : price * 100
         },
       }))}/>
       <Trend title="Composición de la factura" rows={rows} series={[

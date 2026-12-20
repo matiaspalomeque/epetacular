@@ -18,6 +18,7 @@ function sameBill(a: Bill, b: Bill) {
   return !!a.issued && a.issued === b.issued && !!a.period && a.period === b.period
     && a.total !== null && a.total === b.total && a.kwh === b.kwh && a.days === b.days
     && a.base === b.base && a.fixed === b.fixed
+    && JSON.stringify(a.discounts ?? {}) === JSON.stringify(b.discounts ?? {})
     && JSON.stringify(a.taxes) === JSON.stringify(b.taxes)
     && JSON.stringify(a.tiers, tierFields) === JSON.stringify(b.tiers, tierFields)
 }
@@ -25,11 +26,19 @@ function sameBill(a: Bill, b: Bill) {
 export function mergeBills(existing: Bill[], incoming: Bill[]) {
   const bills = [...existing]
   const skipped: string[] = []
+  const refreshed: Bill[] = []
   for (const bill of incoming) {
-    if (bills.some(old => sameBill(old, bill))) skipped.push(bill.filename)
-    else bills.push(bill)
+    const index = bills.findIndex(old => sameBill(old, bill))
+    const old = bills[index]
+    if (!old) bills.push(bill)
+    // Older snapshots contain neither the PDF nor the text needed to recover these fields.
+    else if (old.id === bill.id && !old.edited && !old.discounts &&
+      (Object.keys(bill.discounts ?? {}).length || (bill.estimatedByEpe && !old.estimatedByEpe))) {
+      bills[index] = bill
+      refreshed.push(bill)
+    } else skipped.push(bill.filename)
   }
-  return { bills, skipped }
+  return { bills, skipped, refreshed }
 }
 
 // A reissued invoice must be resolved by the user, never silently summed into a bimester.

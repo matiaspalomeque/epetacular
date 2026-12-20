@@ -15,8 +15,8 @@ test('CSV conserva los importes ya ajustados, las tarifas y el formato argentino
   const csv = toCsv([{ ...bill, estimatedByEpe: true }], '2025-10')
   assert.ok(csv.startsWith('\uFEFFCuenta;Período;Factura;Emisión;'))
   const [header, row] = csv.split('\r\n')
-  assert.ok(header.endsWith('IVA 21% (ARS);Tarifa Primeros (ARS/kWh);Valores'))
-  assert.equal(row, '001234;2025-2;0001-00001234;2025-04-01;60;150;Sí;2,5;121,5;0,81;100;15;85;21;0,5;21;0,566667;Ajustados por IPC a 2025-10')
+  assert.ok(header.endsWith('IVA 21% (ARS);Tarifa impresa Primeros (ARS/kWh);Tarifa efectiva Primeros (ARS/kWh);Valores'))
+  assert.equal(row, '001234;2025-2;0001-00001234;2025-04-01;60;150;Sí;2,5;121,5;0,81;100;15;85;21;0,5;21;0,566667;0,5666666666666667;Ajustados por IPC a 2025-10')
   assert.doesNotMatch(csv, /privado/)
 })
 
@@ -24,9 +24,21 @@ test('distingue datos faltantes y ceros y alinea conceptos entre facturas', () =
   const partial = { ...bill, days: null, kwh: 0, total: 0, base: null, fixed: null, taxes: {}, tiers: [] }
   const [header, first, second, third] = toCsv([partial, bill, { ...bill, taxes: { CAP: 0 } }]).split('\r\n')
   assert.match(header, /IVA 21% \(ARS\);CAP \(ARS\)/)
-  assert.deepEqual(first.split(';').slice(4), ['', '0', '', '', '0', '', '', '', '', '', '', '', '', '', 'Nominales'])
-  assert.ok(second.endsWith(';21;;0,566667;Nominales'))
-  assert.ok(third.endsWith(';;0;0,566667;Nominales'))
+  assert.deepEqual(first.split(';').slice(4), ['', '0', '', '', '0', '', '', '', '', '', '', '', '', '', '', 'Nominales'])
+  assert.ok(second.endsWith(';21;;0,566667;0,5666666666666667;Nominales'))
+  assert.ok(third.endsWith(';;0;0,566667;0,5666666666666667;Nominales'))
+})
+
+test('exporta tarifas impresas, efectivas y bonificaciones separadas de los impuestos', () => {
+  const data = [bill, { ...bill, discounts: { Bonificación: -1234 },
+    tiers: [{ name: 'Primeros', rate: 2.5, amount: 30000, kwh: 150 }] }]
+  const [header, first, second] = toCsv(data).split('\r\n')
+  assert.ok(header.endsWith('Tarifa efectiva Primeros (ARS/kWh);Bonificación (ARS);Valores'))
+  assert.ok(first.endsWith(';;Nominales'))
+  assert.ok(second.endsWith(';2,5;2;-12,34;Nominales'))
+  const sheet = strFromU8(unzipSync(toXlsx(data))['xl/worksheets/sheet1.xml'])
+  assert.ok(sheet.includes('<c r="Q3"><v>2.5</v></c><c r="R3"><v>2</v></c><c r="S3"><v>-12.34</v></c>'))
+  assert.doesNotMatch(sheet, /r="S2"/)
 })
 
 test('CSV y XLSX distinguen el consumo estimado por EPE de un dato sin informar', () => {

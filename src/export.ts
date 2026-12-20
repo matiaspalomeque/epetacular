@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import type { Bill } from './model.ts'
+import { effectiveRate } from './model.ts'
 
 type Cell = string | number | null
 
@@ -10,18 +11,22 @@ function pesos(cents: number | null | undefined) {
 // Use the same columns for both formats, including concepts found only in later bills.
 function table(bills: readonly Bill[], baseMonth?: string) {
   const taxes = [...new Set(bills.flatMap(b => Object.keys(b.taxes)))]
+  const discounts = [...new Set(bills.flatMap(b => Object.keys(b.discounts ?? {})))]
   const tiers = [...new Set(bills.flatMap(b => b.tiers.map(t => t.name)))]
   const headers = [
     'Cuenta', 'Período', 'Factura', 'Emisión', 'Días', 'Consumo (kWh)', 'Consumo estimado por EPE', 'Promedio (kWh/día)',
     'Total (ARS)', 'Costo (ARS/kWh)', 'Importe básico (ARS)', 'Cargo fijo (ARS)',
     'Básico sin cargo fijo (ARS)', 'Impuestos identificados (ARS)', 'Otros y redondeo (ARS)',
     ...taxes.map(name => `${name} (ARS)`),
-    ...tiers.map(name => `Tarifa ${name} (ARS/kWh)`), 'Valores',
+    ...tiers.map(name => `Tarifa impresa ${name} (ARS/kWh)`),
+    ...tiers.map(name => `Tarifa efectiva ${name} (ARS/kWh)`),
+    ...discounts.map(name => `${name} (ARS)`), 'Valores',
   ]
   const rows = bills.map((bill): Cell[] => {
     const { account, period, invoice, issued, days, kwh, estimatedByEpe, total, base, fixed } = bill
     const amounts = Object.values(bill.taxes)
     const tax = amounts.length ? amounts.reduce((a, b) => a + b, 0) : null
+    const blocks = tiers.map(name => bill.tiers.find(t => t.name === name))
     return [
       account, period, invoice, issued, days, kwh,
       estimatedByEpe == null ? null : estimatedByEpe ? 'Sí' : 'No',
@@ -30,7 +35,9 @@ function table(bills: readonly Bill[], baseMonth?: string) {
       pesos(base), pesos(fixed), base !== null && fixed !== null ? pesos(base - fixed) : null,
       pesos(tax), total !== null && base !== null && tax !== null ? pesos(total - base - tax) : null,
       ...taxes.map(name => pesos(bill.taxes[name])),
-      ...tiers.map(name => bill.tiers.find(t => t.name === name)?.rate ?? null),
+      ...blocks.map(t => t?.rate ?? null),
+      ...blocks.map(t => t ? effectiveRate(t) : null),
+      ...discounts.map(name => pesos(bill.discounts?.[name])),
       baseMonth ? `Ajustados por IPC a ${baseMonth}` : 'Nominales',
     ]
   })

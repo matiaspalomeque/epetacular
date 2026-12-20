@@ -44,8 +44,10 @@ test('convierte ARS en centavos exactos y rechaza números ambiguos o incompleto
   assert.equal(parseMoney('$ 0,1'), 10)
   assert.equal(parseMoney('-$ 0,29'), -29)
   assert.equal(parseMoney('$***-105,42'), -10542)
+  assert.equal(parseMoney('(*******48,25)'), -4825)
+  assert.equal(parseMoney('( $***1.250,10 )'), -125010)
   assert.equal(parseMoney('0'), 0)
-  for (const value of ['', '$***', '12.34,00', '1,234', '1,2,3', '45x', '9'.repeat(18)]) {
+  for (const value of ['', '$***', '12.34,00', '1,234', '1,2,3', '45x', '9'.repeat(18), '(5,03', '(-5,03)', '(+5)']) {
     assert.equal(parseMoney(value), null, value)
   }
 })
@@ -64,7 +66,7 @@ test('lee el formato con asteriscos, conserva la tarifa y excluye datos personal
       'Ley 6604-FER': 2408, 'Ord. Mun. 1592/62': 1000, 'Ord. Mun. 1618/62': 2000,
       'Ley 7797': 1605, 'C.A.P.': 500, 'Energías Renovables': 400, 'IVA 27%': 43338,
     },
-    notes: [],
+    discounts: {}, notes: [],
   })
   assert.deepEqual(validateBill(bill), { status: 'verified', issues: [] })
 })
@@ -130,6 +132,38 @@ test('la estimación de la EPE no altera la verificación de la factura', () => 
   const unmarked = read('Consumo Total: (*) 230 kWh')
   assert.equal(unmarked.kwh, 230)
   assert.equal(unmarked.estimatedByEpe, false)
+  assert.equal(read('(*) Consumo facturado según\npromedio anual').estimatedByEpe, true)
+  assert.equal(read('Consumo facturado segun promedio anual').estimatedByEpe, true)
+  assert.equal(read('Consumo Total: (*) 20 kWh\nPromedio anual').estimatedByEpe, false)
+})
+
+test('descuenta la bonificación del básico incluso al inferir el consumo', () => {
+  const source = alternate.replace('IMPORTE BASICO $425,00',
+    'Bonificación por Demanda no Abastecida (*******12,50)\nIMPORTE BASICO $412,50').replace('514,25', '501,75')
+  const bill = read(source)
+  assert.deepEqual(bill.discounts, { 'Bonificación por Demanda no Abastecida': -1250 })
+  assert.equal(bill.fixed, 5000)
+  assert.deepEqual(bill.taxes, { 'IVA 21%': 8925 })
+  assert.equal(validateBill(bill).status, 'verified')
+  assert.equal(read(source.replace('CONSUMO DE ENERGÍA 250 kWh', '')).kwh, 250)
+  assert.equal(validateBill(read(source.replace('12,50)', '12,52)'))).status, 'review')
+  assert.equal(validateBill(read(source.replace('(*******12,50)', ''))).status, 'review')
+})
+
+test('informa diferencias uniformes entre tarifas solo si cierran consumo, básico y total', () => {
+  for (const rates of [['2,50','3','4'], ['1,75','2','2,50']]) {
+    const source = alternate.replace('x $1,25', 'x $' + rates[0])
+      .replace('x $1,50', 'x $' + rates[1]).replace('x $2 = $100', 'x $' + rates[2] + ' = $100')
+    const bill = read(source)
+    assert.deepEqual(validateBill(bill), { status: 'verified', issues: [], usesEffectiveRates: true })
+    assert.equal(bill.tiers[0]!.rate, Number(rates[0]!.replace(',', '.')))
+    for (const change of [{ total: 51430 }, { kwh: 245 }, { fixed: 5100 }, { notes: ['Datos incompletos'] }]) {
+      const check = validateBill({ ...bill, ...change })
+      assert.equal(check.status, 'review')
+      assert.ok(!check.usesEffectiveRates)
+    }
+    assert.equal(validateBill(read(source.replace('x $' + rates[0], 'x $8,30'))).status, 'review')
+  }
 })
 
 test('concilia consumo, tarifa, básico y total con tolerancia de un centavo', () => {

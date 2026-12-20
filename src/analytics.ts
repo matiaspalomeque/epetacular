@@ -1,4 +1,5 @@
 import type { Bill, Cpi, Tier } from './model.ts'
+import { discountTotal, effectiveRate } from './model.ts'
 import { validateBill } from './parser.ts'
 
 export interface Row extends Bill {
@@ -44,10 +45,12 @@ function toRow(bill: Bill, factor: number): Row {
   const money = (amount: number) => Math.round(amount * factor)
   const { kwh, days } = bill
   const total = known(bill.total) ? money(bill.total) : null
-  const taxes = Object.fromEntries(Object.entries(bill.taxes).map(([key, amount]) => [key, money(amount)]))
+  const adjust = (items: Record<string, number>) =>
+    Object.fromEntries(Object.entries(items).map(([key, amount]) => [key, money(amount)]))
+  const taxes = adjust(bill.taxes)
   const amounts = Object.values(taxes)
   return {
-    ...bill, total, taxes,
+    ...bill, total, taxes, discounts: adjust(bill.discounts ?? {}),
     base: known(bill.base) ? money(bill.base) : null,
     fixed: known(bill.fixed) ? money(bill.fixed) : null,
     tiers: bill.tiers.map(t => ({ ...t, rate: t.rate * factor, amount: money(t.amount) })),
@@ -136,16 +139,19 @@ export function compare(rows: readonly Row[], current: Row, mode: 'previous' | '
   let note = 'Faltan datos para separar el efecto del consumo y el del costo medio.'
   if (known(current.fixed) && known(previous.fixed)) {
     if (known(current.base) && known(previous.base)) {
-      const before = previous.base - previous.fixed
-      const after = current.base - current.fixed
+      const previousDiscount = discountTotal(previous.discounts)
+      const currentDiscount = discountTotal(current.discounts)
+      const before = previous.base - previous.fixed - previousDiscount
+      const after = current.base - current.fixed - currentDiscount
       if (positive(previous.kwh) && positive(current.kwh) && before >= 0 && after >= 0) {
         // Δ(qp) = (q₁ - q₀)p₀ + q₁(p₁ - p₀). Round once to keep the sum exact.
         const volume = Math.round((current.kwh - previous.kwh) * before / previous.kwh)
         parts.push({ label: 'Consumo', amount: volume }, { label: 'Costo medio variable', amount: after - before - volume })
-        note = 'La diferencia de kWh se calcula al costo medio anterior (básico menos cargo fijo, dividido por kWh). El cambio del costo medio incluye el efecto de los tramos y se aplica al consumo actual.'
+        note = 'La diferencia de kWh se calcula al costo medio anterior, sin cargo fijo ni bonificaciones. El cambio del costo medio incluye el efecto de los tramos y se aplica al consumo actual.'
       } else {
-        parts.push({ label: 'Básico sin cargo fijo', amount: after - before })
+        parts.push({ label: 'Consumo facturado', amount: after - before })
       }
+      if (currentDiscount !== previousDiscount) parts.push({ label: 'Bonificaciones', amount: currentDiscount - previousDiscount })
     }
     parts.push({ label: 'Cargo fijo', amount: current.fixed - previous.fixed })
   } else if (known(current.base) && known(previous.base)) {
@@ -163,13 +169,15 @@ export function compare(rows: readonly Row[], current: Row, mode: 'previous' | '
 
 export type Simulation =
   | { ok: false, reason: string }
-  | { ok: true, tiers: Tier[], fixed: number, base: number, taxes: Record<string, number>, total: number, assumptions: string[] }
+  | { ok: true, tiers: Tier[], fixed: number, discounts: Record<string, number>, base: number, taxes: Record<string, number>,
+      total: number, usesEffectiveRates: boolean, assumptions: string[] }
 
 /** Reprice only the observed blocks on an original nominal invoice. */
 export function simulate(bill: Bill, kwh: number): Simulation {
   if (!Number.isFinite(kwh) || kwh < 0) return { ok: false, reason: 'Ingresá un consumo válido en kWh.' }
-  const { base, fixed, tiers, taxes } = bill
-  if (!positive(base) || !known(fixed) || !positive(bill.kwh) || !tiers.length || validateBill(bill).status !== 'verified') {
+  const { base, fixed, tiers, taxes, discounts = {} } = bill
+  const { status, usesEffectiveRates = false } = validateBill(bill)
+  if (!positive(base) || !known(fixed) || !positive(bill.kwh) || !tiers.length || status !== 'verified') {
     return { ok: false, reason: 'Elegí una factura verificada con consumo, cargo fijo, tramos e impuestos completos.' }
   }
   const order = ['Primeros', 'Segundos', 'Terceros']
@@ -188,18 +196,21 @@ export function simulate(bill: Bill, kwh: number): Simulation {
   for (const tier of tiers) {
     if (remaining <= 0) break
     const quantity = Math.min(remaining, tier.kwh)
+    const rate = usesEffectiveRates ? effectiveRate(tier)! : tier.rate
     // Avoid losing a cent when a printed rate such as 1.005 falls just below a half-cent.
-    const cents = quantity * tier.rate * 100
+    const cents = usesEffectiveRates ? tier.amount * quantity / tier.kwh : quantity * rate * 100
     const amount = quantity === tier.kwh ? tier.amount : Math.round(cents + cents * Number.EPSILON)
-    used.push({ ...tier, kwh: quantity, amount })
+    used.push({ name: tier.name, kwh: quantity, rate, amount })
     remaining -= quantity
   }
-  const estimate = fixed + sum(used.map(t => t.amount))
+  const estimate = fixed + sum(used.map(t => t.amount)) + discountTotal(discounts)
+  if (estimate < 0) return { ok: false, reason: 'Las bonificaciones superan los cargos para ese consumo.' }
   const scaled = Object.fromEntries(Object.entries(taxes).map(([name, amount]) => [name, Math.round(amount * estimate / base)]))
   return {
-    ok: true, tiers: used, fixed, base: estimate, taxes: scaled, total: estimate + sum(Object.values(scaled)),
+    ok: true, tiers: used, fixed, discounts, base: estimate, taxes: scaled, total: estimate + sum(Object.values(scaled)), usesEffectiveRates,
     assumptions: [
       'Se mantienen los días, el cargo fijo y los precios nominales de los tramos observados en esa factura.',
+      ...(Object.keys(discounts).length ? ['Se mantienen las bonificaciones de la factura por su importe original.'] : []),
       'Cada impuesto se estima en la misma proporción del importe básico que en la factura original.',
       'Es una referencia histórica. La liquidación real puede variar por cambios de tarifa, subsidios, mínimos y redondeos.',
     ],

@@ -1,0 +1,14 @@
+{
+  "name": "EPEtacular · Facturas de luz",
+  "short_name": "EPEtacular",
+  "description": "Analizador local de facturas de EPE Santa Fe",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#00376e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

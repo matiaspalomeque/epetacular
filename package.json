@@ -1,11 +1,31 @@
 {
   "name": "epetacular",
   "private": true,
+  "version": "2.0.0",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "update:cpi": "node scripts/update-cpi.js"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.ts tests/*.test.mjs",
+    "test:e2e": "playwright test",
+    "update:cpi": "node scripts/update-cpi.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "0.577.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "fflate": "0.8.3",
+    "pdfjs-dist": "5.6.205"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "@playwright/test": "1.63.0"
   }
 }

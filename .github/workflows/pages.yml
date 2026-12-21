@@ -14,6 +14,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      cpi: ${{ steps.cpi.outputs.snapshot }}
+      publish: ${{ steps.cpi.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,22 +24,36 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
       - name: Restore last published IPC and check for new months
+        id: cpi
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: npm run update:cpi -- --deployed https://matiaspalomeque.github.io/epetacular/cpi.json
+        run: |
+          npm run update:cpi -- --deployed https://matiaspalomeque.github.io/epetacular/cpi.json
+          if ! git diff --quiet -- public/cpi.json; then
+            {
+              echo 'snapshot<<EOF'
+              cat public/cpi.json
+              echo 'EOF'
+            } >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            echo "CPI is up to date. Skipping publication."
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: steps.cpi.outputs.publish == 'true'
         with:
           path: dist
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.verify.outputs.publish == 'true'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
+      contents: write
       pages: write
       id-token: write
     concurrency:
@@ -46,5 +63,29 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Commit verified CPI changes to main
+        id: release
+        env:
+          CPI_SNAPSHOT: ${{ needs.verify.outputs.cpi }}
+        run: |
+          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "main has advanced. Skipping this build."
+            exit 0
+          fi
+
+          if [[ -n "$CPI_SNAPSHOT" ]]; then
+            printf '%s\n' "$CPI_SNAPSHOT" > public/cpi.json
+            git config user.name "$(git log -1 --format=%an -- public/cpi.json)"
+            git config user.email "$(git log -1 --format=%ae -- public/cpi.json)"
+            month=$(jq -r 'keys[-1] + "-01" | strptime("%Y-%m-%d") | strftime("%B %Y")' public/cpi.json)
+            git commit -m "fix: update CPI index through $month" -- public/cpi.json
+            git push origin HEAD:main
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
       - id: deployment
+        if: steps.release.outputs.deploy == 'true'
         uses: actions/deploy-pages@v4

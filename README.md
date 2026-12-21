@@ -70,6 +70,10 @@ Si el CSV falla, está incompleto o queda atrasado respecto del archivo guardado
 
 El ajuste multiplica cada importe por el índice más reciente y lo divide por el del mes de emisión. Si falta algún índice del rango, todos los importes permanecen nominales.
 
-GitHub Pages debe usar **GitHub Actions** como origen de publicación. El flujo de `.github/workflows/pages.yml` verifica los cambios en pull requests y publica `dist/` desde `main` después de las pruebas. También se ejecuta los martes y viernes a las 07:45 de Argentina y admite ejecución manual. Recupera primero la última serie publicada y la actualiza durante la compilación, sin crear commits. Si fallan ambas fuentes, mantiene la última serie válida recuperada. Si tampoco se puede recuperar la serie publicada, cancela el despliegue. La primera publicación puede usar el archivo incluido en el repositorio cuando todavía no existe un IPC publicado.
+GitHub Pages debe usar **GitHub Actions** como origen de publicación. El flujo de `.github/workflows/pages.yml` verifica los pull requests y publica `dist/` después de las pruebas en cada push a `main` y en las ejecuciones manuales de esa rama. Los martes y viernes a las 07:45 de Argentina también revisa el IPC. Si la serie sigue igual, la ejecución programada omite la publicación.
+
+Cuando cambia el IPC, el flujo guarda únicamente `public/cpi.json` en un commit en `main` con el autor del último cambio de ese archivo. Usa el `GITHUB_TOKEN` del repositorio para que el push no dispare otra ejecución y publica la compilación ya verificada en el mismo flujo. Si `main` avanzó durante las pruebas, descarta la compilación anterior.
+
+El actualizador recupera primero la última serie publicada. Si fallan ambas fuentes, mantiene la última serie válida recuperada. Si tampoco se puede recuperar la serie publicada, cancela el despliegue. La primera publicación puede usar el archivo incluido en el repositorio cuando todavía no existe un IPC publicado.
 
 La tipografía [Poppins](https://github.com/google/fonts/tree/main/ofl/poppins) se incluye bajo su [licencia SIL Open Font License](public/fonts/OFL.txt).
